@@ -1,0 +1,1558 @@
+{
+  "name": "AI LeadFlow demo 02",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo-telegram-review",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        4800,
+        2656
+      ],
+      "id": "8539c560-c559-5dc2-994b-f5cbd6e59a6c",
+      "name": "Защищённый вебхук Telegram"
+    },
+    {
+      "parameters": {
+        "jsCode": "const u = $input.first().json.body;\nconst message = u?.callback_query?.message ?? u?.message;\nconst from = u?.callback_query?.from ?? u?.message?.from;\nif (!Number.isSafeInteger(u?.update_id) || !Number.isSafeInteger(from?.id) ||\n    message?.chat?.type !== 'private' || message.chat.id !== from.id ||\n    !Number.isSafeInteger(message.message_id)) return [];\nreturn [{json: u}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5264,
+        2656
+      ],
+      "id": "2a10517c-1f8b-5335-bc4c-d5de79813b23",
+      "name": "Telegram Trigger"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b372ed39-9a06-5bf8-bb5d-24fb709c13e2",
+              "leftValue": "={{ $json.callback_query.from.id }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        5712,
+        2512
+      ],
+      "id": "0490b28f-7e6f-59a5-a067-b03d4b526b1e",
+      "name": "Проверка менеджера"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callback_query.id }}",
+        "additionalFields": {
+          "show_alert": false,
+          "text": "Обработка."
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5936,
+        2416
+      ],
+      "id": "f89a6380-de07-5328-84c7-ad0470183bf3",
+      "name": "Answer Query a callback"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query.message.chat.id }}",
+        "messageId": "={{ $('Telegram Trigger').first().json.callback_query.message.message_id }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => {\n  const decision = $('Сохранить решение').first().json;\n  const source = String($('Telegram Trigger').first().json.callback_query.message.text || '');\n  const marker = 'Ответ клиенту';\n  const index = source.lastIndexOf(marker);\n  const headerText = index >= 0 ? source.slice(0, index).trim() : source.trim();\n  const answer = index >= 0 ? source.slice(index + marker.length).trim() : '';\n  const approved = decision.action === 'approve';\n  const status = approved ? '🟢 Одобрена менеджером' : '🔴 Отклонена менеджером';\n  const escapeHtml = (value) => String(value)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n  const header = escapeHtml(headerText)\n    .replace(/^Новая заявка №([^\\n]+)/, '<b>Заявка №$1</b>')\n    .replace(/🟡 Ожидает решения/g, status)\n    .replace(/Клиент:/g, '<b>Клиент:</b>')\n    .replace(/AI-оценка/g, '<b>AI-оценка</b>')\n    .replace(/Приоритет:/g, '<b>Приоритет:</b>')\n    .replace(/Рекомендация/g, '<b>Рекомендация</b>');\n  const answerLabel = approved ? '<b>Согласованный ответ</b>' : '<b>Ответ AI</b>';\n  const safeAnswer = escapeHtml((approved ? (decision.finalResponse || '') : answer).slice(0, 2200));\n  return [\n    header,\n    '<b>CRM:</b> синхронизация поставлена в очередь',\n    answerLabel,\n    safeAnswer,\n    approved\n      ? '🟢 Одобрено'\n      : '🔴 Отклонено'\n  ].join('\\n\\n');\n})() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Открыть в AI LeadFlow",
+                    "additionalFields": {
+                      "url": "={{ 'https://service.example.invalid/admin/leads/' + encodeURIComponent($('Сохранить решение').first().json.leadId) }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9072,
+        784
+      ],
+      "id": "399ecea8-f7b9-5fac-aac3-553a88bd556f",
+      "name": "Edit a text message",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://service.example.invalid/api/integrations/telegram/decisions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  leadId: $('Telegram Trigger').first().json.callback_query.data.split(':')[1],\n  action: $('Telegram Trigger').first().json.callback_query.data.split(':')[0],\n  telegramUserId: $('Telegram Trigger').first().json.callback_query.from.id,\n  chatId: $('Telegram Trigger').first().json.callback_query.message.chat.id,\n  messageId: $('Telegram Trigger').first().json.callback_query.message.message_id,\n  callbackQueryId: $('Telegram Trigger').first().json.callback_query.id\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        7728,
+        1120
+      ],
+      "id": "e37a517f-3b79-5419-a3fb-827f11496441",
+      "name": "Сохранить решение",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4b364e5b-210b-58b9-94b9-18c30c940dbc",
+              "leftValue": "={{ ['approve', 'reject'].includes(   $('Telegram Trigger').first().json.callback_query.data.split(':')[0] ) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        6160,
+        2416
+      ],
+      "id": "71972ab3-3682-5dd6-b035-b258c584f3d6",
+      "name": "Проверка действия"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d04e2190-b45f-5be3-8007-02c48bc7bbc4",
+              "leftValue": "={{ \n  ['recorded', 'already_recorded'].includes($json.outcome) &&\n  ['approve', 'reject'].includes($json.action)\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        7952,
+        1104
+      ],
+      "id": "51712a1d-1e1c-5b73-8e79-f515580e381a",
+      "name": "Сохранено?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "12294d87-3c01-599b-8b27-db593c48ccad",
+              "leftValue": "={{ $('Telegram Trigger').first().json.callback_query.data.split(':')[0] === 'edit' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        6384,
+        2800
+      ],
+      "id": "954bed59-7f44-55c5-a95c-96d287b4a12a",
+      "name": "Это редактирование?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query.message.chat.id }}",
+        "text": "✏️ Редактирование ответа клиенту\n\nОтправьте исправленный текст, ответив непосредственно на это сообщение через функцию «Ответить».\n\nСеанс действует 20 минут. После отправки текста появится предварительный просмотр ответа.",
+        "replyMarkup": "forceReply",
+        "forceReply": {
+          "force_reply": true,
+          "selective": false
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8624,
+        1824
+      ],
+      "id": "a20949cf-d9af-552e-8c02-3496792d3ac3",
+      "name": "Запросить исправленный текст",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "aaf08416-08ce-5067-8120-61133d207669",
+              "leftValue": "={{ !!$json.callback_query }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        5488,
+        2656
+      ],
+      "id": "971ccfeb-5a9a-5cef-a562-27a512df7d55",
+      "name": "Это нажатие кнопки?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "5d3f3e50-61f3-538c-9799-e990581d2045",
+              "leftValue": "={{ $json.message?.from?.id === 0 && typeof $json.message?.text === 'string' && $json.message.text.trim().length > 0 ? 'yes' : 'no' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8176,
+        4176
+      ],
+      "id": "5f9e2c03-166f-5767-82a0-30ccfe63d76b",
+      "name": "Проверка сообщения менеджера"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://service.example.invalid/api/integrations/telegram/edits/start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  leadId: $('Telegram Trigger').first().json.callback_query.data.split(':')[1],\n  telegramUserId: $('Telegram Trigger').first().json.callback_query.from.id,\n  chatId: $('Telegram Trigger').first().json.callback_query.message.chat.id,\n  callbackQueryId: $('Telegram Trigger').first().json.callback_query.id,\n  sourceMessageId: $('Telegram Trigger').first().json.callback_query.message.message_id,\n  sourceMessageText: $('Telegram Trigger').first().json.callback_query.message.text\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        8176,
+        1872
+      ],
+      "id": "a5360783-c0be-5258-a72a-f24a6a8a170a",
+      "name": "Начать редактирование",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9380956c-364a-5207-877d-f3b81cb55a4e",
+              "leftValue": "={{ $json.outcome === 'started' && !!$json.sessionId && !!$json.leadId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8400,
+        1872
+      ],
+      "id": "d2af4150-aa27-5654-ad70-c619395a5511",
+      "name": "Сеанс создан?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d78d01f5-a883-5544-a835-470412d6830f",
+              "leftValue": "={{ \n  $json.message?.from?.id === 0 &&\n  $json.message?.chat?.id === 0 &&\n  typeof $json.message?.text === 'string' &&\n  $json.message.text.trim().length > 0 &&\n  $json.message?.reply_to_message?.from?.is_bot === true &&\n  Number.isInteger($json.message?.reply_to_message?.message_id)\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8400,
+        4176
+      ],
+      "id": "ee47637c-80e0-5fff-b25a-4be7f4f900ac",
+      "name": "Ответ на запрос редактирования?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://service.example.invalid/api/integrations/telegram/edits/message",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\n  telegramUserId: $('Telegram Trigger').first().json.message.from.id,\n  chatId: $('Telegram Trigger').first().json.message.chat.id,\n  text: $('Telegram Trigger').first().json.message.text,\n  replyToMessageId: $('Telegram Trigger').first().json.message.reply_to_message.message_id,\n  replyFromBot: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        8624,
+        4176
+      ],
+      "id": "b8c88af0-610b-588e-9ce6-c4091e4ced40",
+      "name": "Сохранить исправленный текст",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e23d0cbe-3fb7-566f-be32-801fd7416e4d",
+              "leftValue": "={{ ['staged', 'already_staged'].includes($json.outcome) && !!$json.sessionId && !!$json.leadId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8848,
+        4128
+      ],
+      "id": "8a0a7e5a-1545-5a8d-9e9a-7cdc4ba3b763",
+      "name": "Текст сохранён?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ (() => {\n  const chars = Array.from($('Сохранить исправленный текст').first().json.proposedResponse);\n  const text = chars.slice(chars.length > 1800 ? 1800 : 0).join('');\n  return '<b>Проверка правки</b>\\n\\n' + text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '\\n\\nСохранить исправления?';\n})() }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Сохранить и одобрить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'confirm:' + $('Сохранить исправленный текст').first().json.sessionId + ':approve' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Сохранить без одобрения",
+                    "additionalFields": {
+                      "callback_data": "={{ 'confirm:' + $('Сохранить исправленный текст').first().json.sessionId + ':save' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Отменить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'cancel:' + $('Сохранить исправленный текст').first().json.sessionId }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9072,
+        4128
+      ],
+      "id": "ac5bf692-1f27-5b18-85f4-efc1b1cfcb0b",
+      "name": "Предпросмотр исправленного ответа",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e98458a4-d519-5398-b2ec-3cbce49e26fb",
+              "leftValue": "={{ ['confirm', 'cancel'].includes($('Telegram Trigger').first().json.callback_query?.data?.split(':')[0]) ? 'yes' : 'no' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        6608,
+        3088
+      ],
+      "id": "02d57967-0ab4-501b-bccb-1f93d089ee9a",
+      "name": "Подтверждение или отмена?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://service.example.invalid/api/integrations/telegram/edits/finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  sessionId: $('Telegram Trigger').first().json.callback_query.data.split(':')[1],\n  telegramUserId: $('Telegram Trigger').first().json.callback_query.from.id,\n  action: $('Telegram Trigger').first().json.callback_query.data.split(':')[0],\n  callbackQueryId: $('Telegram Trigger').first().json.callback_query.id\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        6832,
+        3088
+      ],
+      "id": "a985e447-f208-52ad-a0a9-a1626af7249b",
+      "name": "Подтвердить изменение",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b828f11f-d561-5fe2-9c87-ff50eb791611",
+              "leftValue": "={{ [\n  'confirmed',\n  'already_confirmed',\n  'cancelled',\n  'already_cancelled'\n].includes($json.outcome) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        7056,
+        3024
+      ],
+      "id": "677df50a-8307-5b44-b8d1-802ad0b541e9",
+      "name": "Изменение обработано?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://service.example.invalid/api/integrations/telegram/edits/prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\n  sessionId: $('Начать редактирование').first().json.sessionId,\n  telegramUserId: $('Telegram Trigger').first().json.callback_query.from.id,\n  chatId: $('Telegram Trigger').first().json.callback_query.message.chat.id,\n  promptMessageId: $json.result.message_id\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        8848,
+        1744
+      ],
+      "id": "209718b0-dc6a-5a5d-934e-99a401361015",
+      "name": "Привязать Force Reply к сессии",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "17e1cdd4-e616-551b-a431-2777093fd2da",
+              "leftValue": "={{ $('Telegram Trigger').first().json.callback_query.data.split(':')[2] === 'approve' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        7504,
+        2944
+      ],
+      "id": "e5bf1938-e31e-50af-92cd-80b142c8f6d0",
+      "name": "Нужно одобрить заявку?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://service.example.invalid/api/integrations/telegram/decisions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  leadId: $('Подтвердить изменение').first().json.leadId,\n  action: 'approve',\n  telegramUserId: $('Telegram Trigger').first().json.callback_query.from.id,\n  chatId: $('Telegram Trigger').first().json.callback_query.message.chat.id,\n  messageId: $('Подтвердить изменение').first().json.sourceMessageId,\n  callbackQueryId: String($('Telegram Trigger').first().json.callback_query.id) + ':decision:approve'\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        7728,
+        2656
+      ],
+      "id": "f30d3203-e516-5c6f-9b36-5f30649067ae",
+      "name": "Одобрить заявку в Backend",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b45d098b-6a3a-54c7-bc5e-325f2a8861ae",
+              "leftValue": "={{ ['recorded', 'already_recorded'].includes($json.outcome) && $json.action === 'approve' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        7952,
+        2592
+      ],
+      "id": "812e626d-53dd-5970-b0e6-367a1d50219c",
+      "name": "Одобрение сохранено?"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query.message.chat.id }}",
+        "messageId": "={{ $('Подтвердить изменение').first().json.sourceMessageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => {\n  const data = $('Подтвердить изменение').first().json;\n  const source = String(data.sourceMessageText || '');\n  const edited = String(data.editedResponse || '');\n  const marker = 'Ответ клиенту';\n  const index = source.lastIndexOf(marker);\n  const headerText = index >= 0 ? source.slice(0, index).trim() : source.trim();\n  const escapeHtml = (value) => String(value)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n  const header = escapeHtml(headerText)\n    .replace(/^Новая заявка №([^\\n]+)/, '<b>Заявка №$1</b>')\n    .replace(/🟡 Ожидает решения/g, '🟢 Одобрена менеджером')\n    .replace(/Клиент:/g, '<b>Клиент:</b>')\n    .replace(/AI-оценка/g, '<b>AI-оценка</b>')\n    .replace(/Приоритет:/g, '<b>Приоритет:</b>')\n    .replace(/Рекомендация/g, '<b>Рекомендация</b>');\n  const safeAnswer = escapeHtml(edited.slice(0, 2200));\n  const truncationNote = edited.length > 2200\n    ? '\\n\\n<i>Ответ сокращён в карточке. Полная версия сохранена в AI LeadFlow.</i>'\n    : '';\n  return [\n    header,\n    '<b>CRM:</b> синхронизация поставлена в очередь',\n    '<b>Согласованный ответ</b>',\n    safeAnswer + truncationNote,\n    '🟢 Решение сохранено'\n  ].join('\\n\\n');\n})() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Открыть в AI LeadFlow",
+                    "additionalFields": {
+                      "url": "={{ 'https://service.example.invalid/admin/leads/' + encodeURIComponent($('Подтвердить изменение').first().json.leadId) }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9072,
+        2320
+      ],
+      "id": "651180d7-b4e4-522c-901c-d494cab202da",
+      "name": "Обновить основную карточку после одобрения",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "deleteMessage",
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "messageId": "={{ $('Telegram Trigger').first().json.message.reply_to_message.message_id }}"
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9296,
+        4128
+      ],
+      "id": "cca81e98-cf5c-5ef0-82b4-80983c78298c",
+      "name": "Удалить запрос редактирования",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "deleteMessage",
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "messageId": "={{ $('Telegram Trigger').first().json.message.message_id }}"
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9520,
+        4128
+      ],
+      "id": "d14b1056-2b5a-5697-a343-2edebfcdb193",
+      "name": "Удалить сообщение менеджера",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "200f1fe5-d408-58f5-a433-8b42a0385855",
+              "leftValue": "={{ \n  ['confirmed', 'already_confirmed'].includes(\n    $('Подтвердить изменение').first().json.outcome\n  ) &&\n  $('Telegram Trigger').first().json.callback_query.data.split(':')[2] === 'save'\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        7952,
+        3328
+      ],
+      "id": "0325bfd9-3931-5f9d-a018-44effd764bd8",
+      "name": "Черновик сохранён без одобрения?"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query.message.chat.id }}",
+        "messageId": "={{ $('Подтвердить изменение').first().json.sourceMessageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => {\n  const data = $('Подтвердить изменение').first().json;\n  const source = String(data.sourceMessageText || '');\n  const edited = String(data.editedResponse || '');\n  const marker = 'Ответ клиенту';\n  const index = source.lastIndexOf(marker);\n  const headerText = index >= 0 ? source.slice(0, index).trim() : source.trim();\n  const escapeHtml = (value) => String(value)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n  const header = escapeHtml(headerText)\n    .replace(/^Новая заявка №([^\\n]+)/, '<b>Новая заявка №$1</b>')\n    .replace(/🟡 Ожидает решения/g, '🟡 <b>Ожидает решения</b>')\n    .replace(/Клиент:/g, '<b>Клиент:</b>')\n    .replace(/AI-оценка/g, '<b>AI-оценка</b>')\n    .replace(/Приоритет:/g, '<b>Приоритет:</b>')\n    .replace(/Рекомендация/g, '<b>Рекомендация</b>');\n  const safeAnswer = escapeHtml(edited.slice(0, 2200));\n  const truncationNote = edited.length > 2200\n    ? '\\n\\n<i>Ответ сокращён в карточке. Полная версия сохранена в AI LeadFlow.</i>'\n    : '';\n  return header + '\\n\\n<b>Ответ клиенту</b>\\n' + safeAnswer + truncationNote;\n})() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Одобрить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'approve:' + $('Подтвердить изменение').first().json.leadId }}"
+                    }
+                  },
+                  {
+                    "text": "Изменить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'edit:' + $('Подтвердить изменение').first().json.leadId }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Открыть в CRM",
+                    "additionalFields": {
+                      "url": "={{ (() => {\n                  const source = String($('Подтвердить изменение').first().json.sourceMessageText || '');\n                  const dealId = source.match(/Новая заявка №(\\d+)/)?.[1];\n                  return dealId\n                    ? 'https://service.example.invalid/crm/deal/details/' + dealId + '/'\n                    : 'https://service.example.invalid/crm/deal/';\n                })() }}"
+                    }
+                  },
+                  {
+                    "text": "Отклонить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'reject:' + $('Подтвердить изменение').first().json.leadId }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9072,
+        3568
+      ],
+      "id": "18b7f3de-2f5d-597f-ae91-2a2753c1422e",
+      "name": "Обновить карточку — ответ исправлен",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "deleteMessage",
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query.message.chat.id }}",
+        "messageId": "={{ $('Telegram Trigger').first().json.callback_query.message.message_id }}"
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        7280,
+        2944
+      ],
+      "id": "c7a8bb38-f286-5e39-873f-2b5a48acc018",
+      "name": "Удалить предпросмотр после решения",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? $('Telegram Trigger').first().json.message?.chat?.id }}",
+        "text": "⚠️ Не удалось завершить операцию полностью. Проверьте выполнение workflow в n8n. Если решение уже записано в Backend, повторная обработка не создаст дубликат.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10800,
+        2608
+      ],
+      "id": "51909db1-7d51-5d28-950b-889807d39b3d",
+      "name": "Сообщить об ошибке обработки"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram Trigger').first().json.callback_query.id }}",
+        "additionalFields": {
+          "show_alert": true,
+          "text": "У вас нет прав для выполнения этого действия."
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5936,
+        3984
+      ],
+      "id": "4e3ea5b3-5faf-5f34-906b-5707eb209fdf",
+      "name": "Ответить: нет доступа"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f17a9223-ea2b-5207-94ab-371feedf0a01",
+              "leftValue": "={{ ['attached', 'already_attached'].includes($json.outcome) && !!$json.sessionId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        9072,
+        1680
+      ],
+      "id": "e614ba3b-da30-537c-a6cb-a307dde31ab9",
+      "name": "Force Reply привязан?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "17e1cdd4-e616-551b-a431-2777093fd2da",
+              "leftValue": "={{ Array.from($json.proposedResponse).length > 1800 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        200,
+        880
+      ],
+      "id": "4af957c8-ffe8-448c-b76f-5ea123f65572",
+      "name": "Длинный исправленный ответ?"
+    },
+    {
+      "name": "Начало исправленного ответа",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "03b8edf8-8440-4fd8-aadc-d83a828d09ca",
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ 'Начало исправленного ответа\\n\\n' + Array.from($json.proposedResponse).slice(0,1800).join('').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "position": [
+        400,
+        880
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Это нажатие кнопки?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка менеджера": {
+      "main": [
+        [
+          {
+            "node": "Answer Query a callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ответить: нет доступа",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Query a callback": {
+      "main": [
+        [
+          {
+            "node": "Проверка действия",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка действия": {
+      "main": [
+        [
+          {
+            "node": "Сохранить решение",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Это редактирование?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранить решение": {
+      "main": [
+        [
+          {
+            "node": "Сохранено?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранено?": {
+      "main": [
+        [
+          {
+            "node": "Edit a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Это редактирование?": {
+      "main": [
+        [
+          {
+            "node": "Начать редактирование",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Подтверждение или отмена?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Это нажатие кнопки?": {
+      "main": [
+        [
+          {
+            "node": "Проверка менеджера",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проверка сообщения менеджера",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Начать редактирование": {
+      "main": [
+        [
+          {
+            "node": "Сеанс создан?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сеанс создан?": {
+      "main": [
+        [
+          {
+            "node": "Запросить исправленный текст",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка сообщения менеджера": {
+      "main": [
+        [
+          {
+            "node": "Ответ на запрос редактирования?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ответ на запрос редактирования?": {
+      "main": [
+        [
+          {
+            "node": "Сохранить исправленный текст",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранить исправленный текст": {
+      "main": [
+        [
+          {
+            "node": "Текст сохранён?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Текст сохранён?": {
+      "main": [
+        [
+          {
+            "node": "Длинный исправленный ответ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтверждение или отмена?": {
+      "main": [
+        [
+          {
+            "node": "Подтвердить изменение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтвердить изменение": {
+      "main": [
+        [
+          {
+            "node": "Изменение обработано?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Изменение обработано?": {
+      "main": [
+        [
+          {
+            "node": "Удалить предпросмотр после решения",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Запросить исправленный текст": {
+      "main": [
+        [
+          {
+            "node": "Привязать Force Reply к сессии",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Нужно одобрить заявку?": {
+      "main": [
+        [
+          {
+            "node": "Одобрить заявку в Backend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Черновик сохранён без одобрения?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Одобрить заявку в Backend": {
+      "main": [
+        [
+          {
+            "node": "Одобрение сохранено?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Одобрение сохранено?": {
+      "main": [
+        [
+          {
+            "node": "Обновить основную карточку после одобрения",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Предпросмотр исправленного ответа": {
+      "main": [
+        [
+          {
+            "node": "Удалить запрос редактирования",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Удалить запрос редактирования": {
+      "main": [
+        [
+          {
+            "node": "Удалить сообщение менеджера",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Черновик сохранён без одобрения?": {
+      "main": [
+        [
+          {
+            "node": "Обновить карточку — ответ исправлен",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Привязать Force Reply к сессии": {
+      "main": [
+        [
+          {
+            "node": "Force Reply привязан?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Force Reply привязан?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Удалить предпросмотр после решения": {
+      "main": [
+        [
+          {
+            "node": "Нужно одобрить заявку?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit a text message": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обновить основную карточку после одобрения": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обновить карточку — ответ исправлен": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Сообщить об ошибке обработки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Длинный исправленный ответ?": {
+      "main": [
+        [
+          {
+            "node": "Начало исправленного ответа",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Предпросмотр исправленного ответа",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Начало исправленного ответа": {
+      "main": [
+        [
+          {
+            "node": "Предпросмотр исправленного ответа",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Защищённый вебхук Telegram": {
+      "main": [
+        [
+          {
+            "node": "Telegram Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 90
+  },
+  "id": "LeadFlowReview02"
+}

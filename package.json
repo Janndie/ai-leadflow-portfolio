@@ -1,0 +1,13 @@
+{
+  "name": "ai-leadflow-portfolio",
+  "private": true,
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "demo": "npm --prefix frontend run demo",
+    "demo:install": "npm --prefix frontend ci --ignore-scripts --no-fund",
+    "demo:build": "npm --prefix frontend run build:demo",
+    "demo:preview": "npm --prefix frontend run preview -- --mode demo"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "ai-leadflow-backend",
+  "version": "1.0.0",
+  "description": "Fastify API and background worker for AI LeadFlow",
+  "scripts": {
+    "test": "node --import tsx --test src/*.test.ts",
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "db:check": "tsx src/check-db.ts",
+    "worker": "tsx src/worker.ts",
+    "start:worker": "node dist/worker.js",
+    "lint": "eslint src --max-warnings=0",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "@supabase/supabase-js": "^2.119.2",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.74.0"
+  },
+  "engines": {
+    "node": "^24.0.0"
+  }
+}

@@ -1,0 +1,40 @@
+BEGIN;
+DO $$
+DECLARE v_id uuid:=gen_random_uuid(); v_actor uuid:=gen_random_uuid(); c bigint; u bigint; s uuid; r jsonb; snap jsonb;
+BEGIN
+ SELECT chat_id,user_id INTO c,u FROM leadflow_rag_review.manager_config LIMIT 1;
+ IF c IS NULL THEN RAISE EXCEPTION 'No manager'; END IF;
+ -- Existing session state changes below are rolled back, including fixture data.
+ UPDATE leadflow_rag_review.edit_sessions SET state='cancelled' WHERE chat_id=c AND user_id=u AND state IN ('awaiting','preview');
+ snap:=jsonb_build_object('mode','synthetic-lead-v1','run_id',v_id,'scenario','crm','auto_send',false,'requires_review',true,'decision','pending','delivery','preview_only','draft_response','Original fixture','message','Synthetic question','classification',jsonb_build_object('category','crm','score',60,'priority','medium'),'rag',jsonb_build_object('status','supported','evidence','[]'::jsonb));
+ PERFORM leadflow_rag_review.save_run(v_actor,snap);
+ UPDATE leadflow_rag_review.runs SET delivery='sent',telegram_chat_id=c,telegram_message_id=900000 WHERE id=v_id;
+ r:=leadflow_rag_review.edit_session_event_v3(c,u,900000,9000000000,v_id,1,'start',NULL,NULL);
+ IF r->>'outcome' IS DISTINCT FROM 'started' THEN RAISE EXCEPTION 'Start failed'; END IF;
+ s:=(r->>'session_id')::uuid;
+ IF NOT leadflow_rag_review.bind_edit_prompt(c,u,s,900001) THEN RAISE EXCEPTION 'Bind prompt'; END IF;
+ IF leadflow_rag_review.edit_session_event_v3(c,u,900002,9000000001,NULL,NULL,'text','Wrong reply',900000)->>'outcome' IS DISTINCT FROM 'ignored' THEN RAISE EXCEPTION 'Wrong reply accepted'; END IF;
+ IF leadflow_rag_review.edit_session_event_v3(c,u,900002,9000000002,NULL,NULL,'text','No reply',NULL)->>'outcome' IS DISTINCT FROM 'ignored' THEN RAISE EXCEPTION 'No reply accepted'; END IF;
+ IF leadflow_rag_review.edit_session_event_v3(c,u,900003,9000000003,NULL,NULL,'text','Synthetic revision',900001)->>'outcome' IS DISTINCT FROM 'preview' THEN RAISE EXCEPTION 'Preview failed'; END IF;
+ IF leadflow_rag_review.get_run(v_actor,v_id)->>'draft' IS DISTINCT FROM 'Original fixture' THEN RAISE EXCEPTION 'Premature write'; END IF;
+ IF leadflow_rag_review.bind_edit_preview(c,u,s,900001) THEN RAISE EXCEPTION 'Bound old prompt'; END IF;
+ IF NOT leadflow_rag_review.bind_edit_preview(c,u,s,900004) THEN RAISE EXCEPTION 'Bind preview'; END IF;
+ IF leadflow_rag_review.bind_edit_preview(c,u,s,900005) THEN RAISE EXCEPTION 'Preview rebound'; END IF;
+ IF leadflow_rag_review.edit_session_event_v3(c,u,900001,9000000004,s,2,'save',NULL,NULL)->>'outcome' IS DISTINCT FROM 'version_conflict' THEN RAISE EXCEPTION 'Old prompt accepted'; END IF;
+ r:=leadflow_rag_review.edit_session_event_v3(c,u,900004,9000000005,s,2,'save',NULL,NULL);
+ IF r->>'outcome' IS DISTINCT FROM 'saved' OR r->>'preview_id' IS DISTINCT FROM '900004' OR r->>'version' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'Save failed'; END IF;
+ IF leadflow_rag_review.edit_session_event_v3(c,u,900004,9000000005,s,2,'save',NULL,NULL)->>'outcome' IS DISTINCT FROM 'closed' THEN RAISE EXCEPTION 'Replay failed'; END IF;
+ r:=leadflow_rag_review.edit_session_event_v3(c,u,900000,9000000006,v_id,2,'start',NULL,NULL); s:=(r->>'session_id')::uuid;
+ PERFORM leadflow_rag_review.bind_edit_prompt(c,u,s,900006);
+ r:=leadflow_rag_review.edit_session_event_v3(c,u,900007,9000000007,NULL,NULL,'cancel_reply',NULL,900006);
+ IF r->>'outcome' IS DISTINCT FROM 'cancelled' OR r->>'input_id' IS DISTINCT FROM '900007' THEN RAISE EXCEPTION 'Cancel reply failed'; END IF;
+ r:=leadflow_rag_review.edit_session_event_v3(c,u,900000,9000000008,v_id,2,'start',NULL,NULL); s:=(r->>'session_id')::uuid;
+ PERFORM leadflow_rag_review.bind_edit_prompt(c,u,s,900008);
+ PERFORM leadflow_rag_review.edit_session_event_v3(c,u,900009,9000000009,NULL,NULL,'text','Approved revision',900008);
+ PERFORM leadflow_rag_review.bind_edit_preview(c,u,s,900010);
+ r:=leadflow_rag_review.edit_session_event_v3(c,u,900010,9000000010,s,2,'save_approve',NULL,NULL);
+ IF r->>'decision' IS DISTINCT FROM 'approved' OR leadflow_rag_review.get_run(v_actor,v_id)->>'draft' IS DISTINCT FROM 'Approved revision' THEN RAISE EXCEPTION 'Atomic approval failed'; END IF;
+ IF has_function_privilege('authenticated','leadflow_rag_review.edit_session_event_v3(bigint,bigint,bigint,bigint,uuid,integer,text,text,bigint)','EXECUTE') OR has_function_privilege('ai_leadflow_api','leadflow_rag_review.bind_edit_preview(bigint,bigint,uuid,bigint)','EXECUTE') THEN RAISE EXCEPTION 'ACL'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS' AS force_reply_lifecycle;
