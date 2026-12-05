@@ -16,6 +16,7 @@ const DemoLayout = lazy(() => import('./DemoLayout'))
 const Overview = lazy(() => import('../pages/Overview'))
 const Leads = lazy(() => import('../pages/Leads'))
 const LeadDetail = lazy(() => import('../pages/LeadDetail'))
+const DemoKnowledge = lazy(() => import('../pages/DemoKnowledge'))
 const Analytics = lazy(() => import('../pages/Analytics'))
 const Automation = lazy(() => import('../pages/Automation'))
 const Integrations = lazy(() => import('../pages/Integrations'))
@@ -27,7 +28,7 @@ function RouteEffects() {
   useEffect(() => {
     const section = pathname.split('/')[2]
     const sectionTitle: Record<string, string> = {
-      leads: 'Заявки', analytics: 'AI-аналитика', automation: 'Автоматизация',
+      knowledge: 'База знаний и RAG', leads: 'Заявки', analytics: 'AI-аналитика', automation: 'Автоматизация',
       integrations: 'Интеграции', settings: 'Настройки',
     }
     const legalPage = Object.values(legalLinks).find(link => link.path === pathname)
@@ -65,6 +66,7 @@ export default function App() {
           <Route path="leads" element={<Leads />} />
           <Route path="leads/:leadId" element={<LeadDetail />} />
           <Route path="analytics" element={<Analytics />} />
+          <Route path="knowledge" element={<DemoKnowledge />} />
           <Route path="automation" element={<Automation />} />
           <Route path="integrations" element={<Integrations />} />
           <Route path="settings" element={<Settings />} />

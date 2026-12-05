@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Activity, ArrowUpRight, GalleryVerticalEnd, Inbox, LogOut, ShieldCheck } from 'lucide-react'
+import { Activity, ArrowUpRight, BookOpen, GalleryVerticalEnd, Inbox, LogOut, ShieldCheck } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLoading, AdminNotice } from '../components/adminUi'
 import { WorkspaceShell } from '../components/WorkspaceShell'
@@ -7,6 +7,10 @@ import AdminLeadDetail from '../pages/AdminLeadDetail'
 import AdminLogin from '../pages/AdminLogin'
 import AdminMonitoring from '../pages/AdminMonitoring'
 import AdminPanel from '../pages/AdminPanel'
+import AdminKnowledge, { AdminKnowledgeNew, AdminKnowledgeDetail } from '../pages/AdminKnowledge'
+import AdminKnowledgePlayground from '../pages/AdminKnowledgePlayground'
+import AdminKnowledgeTestLead from '../pages/AdminKnowledgeTestLead'
+import AdminKnowledgeAnalytics from '../pages/AdminKnowledgeAnalytics'
 import { AdminPrivacy, AdminPrivacyDetail } from '../privacy/AdminPrivacy'
 import { createAdminApi, isAccessDenied, type AdminApiError } from '../services/adminApi'
 import { supabaseAuth } from '../services/supabaseAuth'
@@ -68,6 +72,7 @@ function AdminWorkspace({ token, logout }: { token: string; logout: () => void }
   const location = useLocation()
 
   const privacy = /^\/admin\/privacy(?:\/|$)/i.test(location.pathname)
+  const knowledge = /^\/admin\/knowledge(?:\/|$)/i.test(location.pathname)
   const monitoring = /^\/admin\/monitoring\/?$/i.test(location.pathname)
   const details = /^\/admin\/leads\//i.test(location.pathname)
 
@@ -93,6 +98,7 @@ function AdminWorkspace({ token, logout }: { token: string; logout: () => void }
         <NavLink to="/admin" end onClick={close} aria-current={details ? 'location' : undefined} className={details ? 'admin-link-current' : undefined}>
           <Inbox size={18} aria-hidden="true" />Заявки
         </NavLink>
+        <NavLink to="/admin/knowledge" onClick={close}><BookOpen size={18} aria-hidden="true" />База знаний</NavLink>
         <NavLink to="/admin/privacy" onClick={close}><ShieldCheck size={18} aria-hidden="true" />Приватность</NavLink>
         <NavLink to="/admin/monitoring" onClick={close}><Activity size={18} aria-hidden="true" />Мониторинг</NavLink>
       </nav>
@@ -106,7 +112,7 @@ function AdminWorkspace({ token, logout }: { token: string; logout: () => void }
   return <WorkspaceShell contentId="admin-content" label="Администрирование" navigation={navigation}
     breadcrumb={<nav className="workspace-breadcrumb" aria-label="Путь к странице">
       {details ? <><Link to="/admin">Заявки</Link><span aria-hidden="true">/</span><strong aria-current="page">Карточка</strong></>
-        : <strong aria-current="page">{privacy ? 'Приватность' : monitoring ? 'Мониторинг' : 'Заявки'}</strong>}
+        : <strong aria-current="page">{knowledge ? 'База знаний' : privacy ? 'Приватность' : monitoring ? 'Мониторинг' : 'Заявки'}</strong>}
     </nav>}
     actions={<button className="button button-outline" type="button" onClick={logout}><LogOut size={16} aria-hidden="true" />Выйти</button>}>
     {!current ? <AdminLoading label="Проверка прав администратора…" />
@@ -119,7 +125,7 @@ function AdminWorkspace({ token, logout }: { token: string; logout: () => void }
   </WorkspaceShell>
 }
 
-const adminDestination = (value: unknown) => typeof value === 'string' && /^\/admin(?:\/(?:monitoring|privacy(?:\/[^/?#]+)?|leads\/[^/?#]+))?\/?$/i.test(value) ? value : '/admin'
+const adminDestination = (value: unknown) => typeof value === 'string' && /^\/admin(?:\/(?:monitoring|knowledge(?:\/[^/?#]+)?|privacy(?:\/[^/?#]+)?|leads\/[^/?#]+))?\/?$/i.test(value) ? value : '/admin'
 
 export default function AdminRoutes() {
   const [token, setToken] = useState<string | null | undefined>(supabaseAuth ? undefined : null)
@@ -159,6 +165,12 @@ export default function AdminRoutes() {
       <Route element={token ? <AdminWorkspace token={token} logout={logout} /> : <Navigate to="/admin/login" state={{ from: location.pathname }} replace />}>
         <Route index element={<AdminPanel />} />
         <Route path="leads/:id" element={<AdminLeadDetail />} />
+        <Route path="knowledge" element={<AdminKnowledge />} />
+        <Route path="knowledge/playground" element={<AdminKnowledgePlayground />} />
+        <Route path="knowledge/test-lead" element={<AdminKnowledgeTestLead />} />
+        <Route path="knowledge/analytics" element={<AdminKnowledgeAnalytics />} />
+        <Route path="knowledge/new" element={<AdminKnowledgeNew />} />
+        <Route path="knowledge/:id" element={<AdminKnowledgeDetail />} />
         <Route path="monitoring" element={<AdminMonitoring />} />
         <Route path="privacy" element={<AdminPrivacy />} />
         <Route path="privacy/:id" element={<AdminPrivacyDetail />} />

@@ -1,0 +1,1145 @@
+{
+  "id": "LeadFlowRagRev03",
+  "name": "AI LeadFlow — RAG Telegram Review v9",
+  "nodes": [
+    {
+      "name": "Запуск отправки",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000001"
+    },
+    {
+      "name": "Захватить уведомление",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT CASE WHEN $1::text='manual' THEN leadflow_rag_review.claim_notification() ELSE leadflow_rag_review.claim_notification_for_run($1::text::uuid) END AS result",
+        "options": {
+          "queryReplacement": "={{ [ $json.run_id ?? 'manual' ] }}"
+        }
+      },
+      "position": [
+        240,
+        0
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000002"
+    },
+    {
+      "name": "Сформировать карточку",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function card(c) {\n  const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\n  const cut=(s,n)=>{const a=Array.from(String(s??''));return a.length>n?a.slice(0,n).join('')+'…':a.join('');};\n  const line=s=>String(s??'').replace(/\\s+/g,' ').trim();\n  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\n  // Only the visual rendering is changed. Preserve the stored draft and exact evidence.\n  const edited=c.draft_edited===true;\n  const draft=String(c.draft??'').replace(/\\r\\n?/g,'\\n').trim();\n  const greeting=draft.match(/^(Здравствуйте!)\\s+/i);\n  const display=edited?draft.replace(/\\n[ \\t]*\\n(?:[ \\t]*\\n)+/g,'\\n\\n').replace(/[ \\t]+$/gm,''):\n    greeting?greeting[1]+'\\n\\n'+line(draft.slice(greeting[0].length)):line(draft);\n  const labels={pending:'🟡 Ожидает решения',approved:'🟢 Одобрено',rejected:'🔴 Отклонено'};\n  const category={crm:'Интеграция Bitrix24',ai:'Искусственный интеллект',telegram:'Telegram',automation:'Автоматизация',support:'Поддержка',billing:'Оплата',other:'Прочее'};\n  const priority={low:'Низкий',medium:'Средний',high:'Высокий'};\n  const rag={supported:'Подтверждён источниками',insufficient:'Недостаточно данных',unavailable:'Проверка недоступна'};\n  const lookup=(o,k,fallback)=>Object.hasOwn(o,k)?o[k]:fallback;\n  const status=c.decision??'pending';\n  const a=c.classification;\n  const score=Math.max(0,Math.min(100,Number(a?.score)||0));\n  const filled=Math.round(score/10);\n  const bar='🟨'.repeat(filled)+'⬜'.repeat(10-filled);\n  const crm=c.crm;\n  const crmUrl=typeof crm?.deal_url==='string'&&/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.ru\\/crm\\/deal\\/details\\/[1-9]\\d{0,14}\\/$/.test(crm.deal_url)?crm.deal_url:null;\n  const groups=new Map();\n  for(const e of (Array.isArray(c.evidence)?c.evidence:[]).slice(0,5)){\n    if(!e||typeof e.document_id!=='string'||!uuid.test(e.document_id))continue;\n    const id=e.document_id.toLowerCase();\n    if(!groups.has(id))groups.set(id,cut(line(e.document_title)||'Документ базы знаний',95));\n  }\n  const sources=[...groups].map(([id,title],i)=>{\n    const url='http://127.0.0.1:5173/admin/knowledge/'+id;\n    return (i+1)+'. <a href=\"'+url+'\">'+esc(title)+'</a>';\n  }).join('\\n');\n  const sections=[\n    '<b>AI LeadFlow · ТЕСТОВАЯ ЗАЯВКА</b>\\nID: <code>'+esc(c.id)+'</code>\\nВерсия: '+esc(c.version)+' · <b>'+esc(lookup(labels,status,'Неизвестно'))+'</b>',\n    '<b>Запрос клиента</b>\\n'+esc(cut(line(c.message),350)),\n    '<b>AI-анализ</b>\\n'+(a?esc(lookup(category,a.category,'Прочее'))+'\\n'+bar+'  <b>'+score+' / 100</b>\\nПриоритет: '+esc(lookup(priority,a.priority,'—')):'Недоступен')+'\\nRAG: '+esc(lookup(rag,c.rag_status,'Недоступен')),\n    '<b>'+(status==='approved'?'Согласованный ответ':status==='rejected'?'Отклонённый ответ':'Предлагаемый ответ')+'</b>\\n'+esc(cut(display,850))+(edited?'\\n<i>Ручная редакция: источники относятся к исходному AI-ответу.</i>':''),\n    '<b>Источники'+(edited?' исходного ответа':'')+'</b>\\n'+(sources||'Нет подтверждённых источников.')\n  ];\n  if(crmUrl)sections.push('<a href=\"'+crmUrl+'\">Открыть в Bitrix24</a>');\n  // Surface only actionable failures, not routine delivery/status bookkeeping.\n  if(crm?.status==='blocked')sections.push('⚠️ Синхронизация CRM требует проверки.');\n  return sections.join('\\n\\n');\n}\nconst c=$input.first().json.result;\nif(!c)return [];\nif(!/^[0-9a-f-]{36}$/.test(c.id)||!/^[0-9a-f-]{36}$/.test(c.token)||!/^[1-9]\\d*$/.test(c.chat_id)||!Number.isInteger(c.version))throw Error('INVALID_NOTIFICATION');\nreturn [{json:{...c,text:card(c)}}];"
+      },
+      "position": [
+        480,
+        0
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000003"
+    },
+    {
+      "name": "Отправить тестовую карточку",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Одобрить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rag:a:'+$json.id+':'+$json.version }}"
+                    }
+                  },
+                  {
+                    "text": "Изменить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rag:e:'+$json.id+':'+$json.version }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Отклонить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rag:r:'+$json.id+':'+$json.version }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "position": [
+        720,
+        0
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000004"
+    },
+    {
+      "name": "Подтвердить доставку",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT leadflow_rag_review.finish_notification($1::uuid,$2::uuid,$3::bigint) AS accepted",
+        "options": {
+          "queryReplacement": "={{ [ $('Сформировать карточку').first().json.id, $('Сформировать карточку').first().json.token, String($json.message_id ?? $json.result?.message_id ?? '') ] }}"
+        }
+      },
+      "position": [
+        960,
+        0
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000005"
+    },
+    {
+      "name": "Проверить подтверждение",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "if($input.first().json.accepted!==true)throw Error('DELIVERY_UNCERTAIN');return $input.all();"
+      },
+      "position": [
+        1200,
+        0
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000006"
+    },
+    {
+      "name": "События отдельного бота",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.3,
+      "parameters": {
+        "updates": [
+          "callback_query",
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "position": [
+        0,
+        400
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000007",
+      "webhookId": "8ee0301f-fd38-4398-89ad-000000000099"
+    },
+    {
+      "name": "Разобрать событие",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const u=$input.first().json;\nconst positive=n=>Number.isSafeInteger(n)&&n>0;\nconst uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nif(!positive(u.update_id))return [];\nconst cb=u.callback_query;\nif(cb){\n  const m=cb.message;\n  if(!m||m.chat?.type!=='private'||!positive(m.chat.id)||!positive(cb.from?.id)||!positive(m.message_id)||typeof cb.id!=='string'||typeof cb.data!=='string')return [];\n  const original=cb.data.match(new RegExp('^rag:([aer]):('+uuid+'):([1-9][0-9]{0,9})$','i'));\n  const session=cb.data.match(new RegExp('^rge:([asc]):('+uuid+'):([12])$','i'));\n  const match=original??session;\n  if(!match)return [];\n  const action=original?{a:'approve',e:'start',r:'reject'}[match[1].toLowerCase()]:{a:'save_approve',s:'save',c:'cancel'}[match[1].toLowerCase()];\n  const version=Number(match[3]);if(version>2147483646)return [];\n  return [{json:{chat:String(m.chat.id),user:String(cb.from.id),message_id:String(m.message_id),id:match[2].toLowerCase(),version,action,event:'tg:'+u.update_id,update_id:String(u.update_id),draft:null,callback_id:cb.id}}];\n}\nconst m=u.message,original=m?.reply_to_message;\nif(!m||m.chat?.type!=='private'||!positive(m.chat.id)||!positive(m.from?.id)||!positive(m.message_id)||typeof m.text!=='string')return [];\nconst base={chat:String(m.chat.id),user:String(m.from.id),message_id:String(m.message_id),id:'',version:0,event:'tg:'+u.update_id,update_id:String(u.update_id),callback_id:null};\nif(m.text.trim()==='/cancel')return [{json:{...base,action:'cancel_current',draft:null}}];\nif(m.text.trim()==='/refresh'){\n  if(!positive(original?.message_id)||!original?.from?.is_bot||typeof original.text!=='string')return [];\n  const header=original.text.match(new RegExp('^AI LeadFlow · ТЕСТОВАЯ ЗАЯВКА\\\\nID: ('+uuid+')\\\\nВерсия: ([1-9][0-9]{0,9})','i'));\n  if(!header||Number(header[2])>2147483646)return [];\n  return [{json:{...base,message_id:String(original.message_id),id:header[1].toLowerCase(),version:Number(header[2]),action:'refresh',draft:null}}];\n}\nif(!positive(original?.message_id)||original?.from?.is_bot!==true)return [];\nconst cancel=m.text.trim().toLowerCase()==='отмена';\nif(m.text.trim().startsWith('/'))return [];\nreturn [{json:{...base,action:cancel?'cancel_reply':'text',draft:cancel?null:m.text,reply_id:String(original.message_id)}}];"
+      },
+      "position": [
+        240,
+        400
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000008"
+    },
+    {
+      "name": "Сохранить решение",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT CASE\n WHEN $7::text IN ('start','text','cancel','cancel_reply','cancel_current','save','save_approve') THEN leadflow_rag_review.edit_session_event_v3($1::bigint,$2::bigint,$3::bigint,$9::bigint,NULLIF($5::text,'')::uuid,NULLIF($6::integer,0),$7::text,NULLIF($8::text,''),NULLIF($10::text,'')::bigint)\n WHEN $7::text='refresh' THEN CASE WHEN leadflow_rag_review.manager_card($1::bigint,$2::bigint,$3::bigint,NULLIF($5::text,'')::uuid) IS NOT NULL THEN jsonb_build_object('outcome','read') ELSE jsonb_build_object('outcome','forbidden') END\n ELSE leadflow_rag_review.manager_action($1::bigint,$2::bigint,$3::bigint,$4::text,NULLIF($5::text,'')::uuid,$6::integer,$7::text,NULL)\n END AS result",
+        "options": {
+          "queryReplacement": "={{ [$json.chat,$json.user,$json.message_id,$json.event,$json.id,$json.version,$json.action,$json.draft ?? '',$json.update_id,$json.reply_id ?? ''] }}"
+        }
+      },
+      "position": [
+        480,
+        400
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000009"
+    },
+    {
+      "name": "Ответ на кнопку",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const e=$('Разобрать событие').first().json;const r=$input.first().json.result;\nif(!e.callback_id)return [];\nconst texts={accepted:'Решение сохранено.',started:'Введите новый текст.',saved:r?.decision==='approved'?'Ответ сохранён и одобрен.':'Ответ сохранён.',cancelled:'Редактирование отменено.',expired:'Сессия истекла. Начните заново.',stale:'Заявка уже изменилась.',already_active:'Завершите текущую сессию или отправьте /cancel.',closed:'Сессия уже завершена.',no_session:'Сессия не найдена.',not_ready:'Сессия ещё открывается. Если не появится предпросмотр, отправьте /cancel.',forbidden:'Нет доступа.',not_found:'Карточка недоступна.',decided:'Решение уже принято.',version_conflict:'Карточка устарела. Ответьте /refresh.',review_unavailable:'Проверка недоступна. Можно сохранить без одобрения.',conflict:'Конфликт повторного события.'};\nreturn [{json:{query_id:e.callback_id,text:texts[r?.outcome]??'Действие отклонено.',alert:!['accepted','started','saved','cancelled'].includes(r?.outcome)}}];"
+      },
+      "position": [
+        720,
+        300
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000010"
+    },
+    {
+      "name": "Ответить на callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.query_id }}",
+        "additionalFields": {
+          "text": "={{ $json.text }}",
+          "show_alert": "={{ $json.alert }}"
+        }
+      },
+      "position": [
+        960,
+        300
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000011",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Разрешить обновление",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const e=$('Разобрать событие').first().json;const r=$input.first().json.result;\nif(r?.outcome==='saved')return [{json:{chat:r.chat_id,user:r.user_id,message_id:r.main_id,id:r.run_id}}];\nif(!['approve','reject','refresh'].includes(e.action)||!['accepted','read','decided','version_conflict'].includes(r?.outcome))return [];\nreturn [{json:e}];"
+      },
+      "position": [
+        720,
+        520
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000012"
+    },
+    {
+      "name": "Прочитать актуальную карточку",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT leadflow_rag_review.manager_claim_card_refresh($1::bigint,$2::bigint,$3::bigint,$4::uuid) AS result",
+        "options": {
+          "queryReplacement": "={{ [$json.chat,$json.user,$json.message_id,$json.id] }}"
+        }
+      },
+      "position": [
+        960,
+        520
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000013"
+    },
+    {
+      "name": "Подготовить активную карточку",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function card(c) {\n  const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\n  const cut=(s,n)=>{const a=Array.from(String(s??''));return a.length>n?a.slice(0,n).join('')+'…':a.join('');};\n  const line=s=>String(s??'').replace(/\\s+/g,' ').trim();\n  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\n  // Only the visual rendering is changed. Preserve the stored draft and exact evidence.\n  const edited=c.draft_edited===true;\n  const draft=String(c.draft??'').replace(/\\r\\n?/g,'\\n').trim();\n  const greeting=draft.match(/^(Здравствуйте!)\\s+/i);\n  const display=edited?draft.replace(/\\n[ \\t]*\\n(?:[ \\t]*\\n)+/g,'\\n\\n').replace(/[ \\t]+$/gm,''):\n    greeting?greeting[1]+'\\n\\n'+line(draft.slice(greeting[0].length)):line(draft);\n  const labels={pending:'🟡 Ожидает решения',approved:'🟢 Одобрено',rejected:'🔴 Отклонено'};\n  const category={crm:'Интеграция Bitrix24',ai:'Искусственный интеллект',telegram:'Telegram',automation:'Автоматизация',support:'Поддержка',billing:'Оплата',other:'Прочее'};\n  const priority={low:'Низкий',medium:'Средний',high:'Высокий'};\n  const rag={supported:'Подтверждён источниками',insufficient:'Недостаточно данных',unavailable:'Проверка недоступна'};\n  const lookup=(o,k,fallback)=>Object.hasOwn(o,k)?o[k]:fallback;\n  const status=c.decision??'pending';\n  const a=c.classification;\n  const score=Math.max(0,Math.min(100,Number(a?.score)||0));\n  const filled=Math.round(score/10);\n  const bar='🟨'.repeat(filled)+'⬜'.repeat(10-filled);\n  const crm=c.crm;\n  const crmUrl=typeof crm?.deal_url==='string'&&/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.ru\\/crm\\/deal\\/details\\/[1-9]\\d{0,14}\\/$/.test(crm.deal_url)?crm.deal_url:null;\n  const groups=new Map();\n  for(const e of (Array.isArray(c.evidence)?c.evidence:[]).slice(0,5)){\n    if(!e||typeof e.document_id!=='string'||!uuid.test(e.document_id))continue;\n    const id=e.document_id.toLowerCase();\n    if(!groups.has(id))groups.set(id,cut(line(e.document_title)||'Документ базы знаний',95));\n  }\n  const sources=[...groups].map(([id,title],i)=>{\n    const url='http://127.0.0.1:5173/admin/knowledge/'+id;\n    return (i+1)+'. <a href=\"'+url+'\">'+esc(title)+'</a>';\n  }).join('\\n');\n  const sections=[\n    '<b>AI LeadFlow · ТЕСТОВАЯ ЗАЯВКА</b>\\nID: <code>'+esc(c.id)+'</code>\\nВерсия: '+esc(c.version)+' · <b>'+esc(lookup(labels,status,'Неизвестно'))+'</b>',\n    '<b>Запрос клиента</b>\\n'+esc(cut(line(c.message),350)),\n    '<b>AI-анализ</b>\\n'+(a?esc(lookup(category,a.category,'Прочее'))+'\\n'+bar+'  <b>'+score+' / 100</b>\\nПриоритет: '+esc(lookup(priority,a.priority,'—')):'Недоступен')+'\\nRAG: '+esc(lookup(rag,c.rag_status,'Недоступен')),\n    '<b>'+(status==='approved'?'Согласованный ответ':status==='rejected'?'Отклонённый ответ':'Предлагаемый ответ')+'</b>\\n'+esc(cut(display,850))+(edited?'\\n<i>Ручная редакция: источники относятся к исходному AI-ответу.</i>':''),\n    '<b>Источники'+(edited?' исходного ответа':'')+'</b>\\n'+(sources||'Нет подтверждённых источников.')\n  ];\n  if(crmUrl)sections.push('<a href=\"'+crmUrl+'\">Открыть в Bitrix24</a>');\n  // Surface only actionable failures, not routine delivery/status bookkeeping.\n  if(crm?.status==='blocked')sections.push('⚠️ Синхронизация CRM требует проверки.');\n  return sections.join('\\n\\n');\n}\nconst c=$input.first().json.result;\nif(!c||c.decision!=='pending')return [];\nreturn [{json:{...c,text:card(c)}}];"
+      },
+      "position": [
+        1200,
+        440
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000014"
+    },
+    {
+      "name": "Подготовить итоговую карточку",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function card(c) {\n  const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\n  const cut=(s,n)=>{const a=Array.from(String(s??''));return a.length>n?a.slice(0,n).join('')+'…':a.join('');};\n  const line=s=>String(s??'').replace(/\\s+/g,' ').trim();\n  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\n  // Only the visual rendering is changed. Preserve the stored draft and exact evidence.\n  const edited=c.draft_edited===true;\n  const draft=String(c.draft??'').replace(/\\r\\n?/g,'\\n').trim();\n  const greeting=draft.match(/^(Здравствуйте!)\\s+/i);\n  const display=edited?draft.replace(/\\n[ \\t]*\\n(?:[ \\t]*\\n)+/g,'\\n\\n').replace(/[ \\t]+$/gm,''):\n    greeting?greeting[1]+'\\n\\n'+line(draft.slice(greeting[0].length)):line(draft);\n  const labels={pending:'🟡 Ожидает решения',approved:'🟢 Одобрено',rejected:'🔴 Отклонено'};\n  const category={crm:'Интеграция Bitrix24',ai:'Искусственный интеллект',telegram:'Telegram',automation:'Автоматизация',support:'Поддержка',billing:'Оплата',other:'Прочее'};\n  const priority={low:'Низкий',medium:'Средний',high:'Высокий'};\n  const rag={supported:'Подтверждён источниками',insufficient:'Недостаточно данных',unavailable:'Проверка недоступна'};\n  const lookup=(o,k,fallback)=>Object.hasOwn(o,k)?o[k]:fallback;\n  const status=c.decision??'pending';\n  const a=c.classification;\n  const score=Math.max(0,Math.min(100,Number(a?.score)||0));\n  const filled=Math.round(score/10);\n  const bar='🟨'.repeat(filled)+'⬜'.repeat(10-filled);\n  const crm=c.crm;\n  const crmUrl=typeof crm?.deal_url==='string'&&/^https:\\/\\/[a-z0-9-]+\\.bitrix24\\.ru\\/crm\\/deal\\/details\\/[1-9]\\d{0,14}\\/$/.test(crm.deal_url)?crm.deal_url:null;\n  const groups=new Map();\n  for(const e of (Array.isArray(c.evidence)?c.evidence:[]).slice(0,5)){\n    if(!e||typeof e.document_id!=='string'||!uuid.test(e.document_id))continue;\n    const id=e.document_id.toLowerCase();\n    if(!groups.has(id))groups.set(id,cut(line(e.document_title)||'Документ базы знаний',95));\n  }\n  const sources=[...groups].map(([id,title],i)=>{\n    const url='http://127.0.0.1:5173/admin/knowledge/'+id;\n    return (i+1)+'. <a href=\"'+url+'\">'+esc(title)+'</a>';\n  }).join('\\n');\n  const sections=[\n    '<b>AI LeadFlow · ТЕСТОВАЯ ЗАЯВКА</b>\\nID: <code>'+esc(c.id)+'</code>\\nВерсия: '+esc(c.version)+' · <b>'+esc(lookup(labels,status,'Неизвестно'))+'</b>',\n    '<b>Запрос клиента</b>\\n'+esc(cut(line(c.message),350)),\n    '<b>AI-анализ</b>\\n'+(a?esc(lookup(category,a.category,'Прочее'))+'\\n'+bar+'  <b>'+score+' / 100</b>\\nПриоритет: '+esc(lookup(priority,a.priority,'—')):'Недоступен')+'\\nRAG: '+esc(lookup(rag,c.rag_status,'Недоступен')),\n    '<b>'+(status==='approved'?'Согласованный ответ':status==='rejected'?'Отклонённый ответ':'Предлагаемый ответ')+'</b>\\n'+esc(cut(display,850))+(edited?'\\n<i>Ручная редакция: источники относятся к исходному AI-ответу.</i>':''),\n    '<b>Источники'+(edited?' исходного ответа':'')+'</b>\\n'+(sources||'Нет подтверждённых источников.')\n  ];\n  if(crmUrl)sections.push('<a href=\"'+crmUrl+'\">Открыть в Bitrix24</a>');\n  // Surface only actionable failures, not routine delivery/status bookkeeping.\n  if(crm?.status==='blocked')sections.push('⚠️ Синхронизация CRM требует проверки.');\n  return sections.join('\\n\\n');\n}\nconst c=$input.first().json.result;\nif(!c||!['approved','rejected'].includes(c.decision))return [];\nreturn [{json:{...c,text:card(c)}}];"
+      },
+      "position": [
+        1200,
+        650
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000015"
+    },
+    {
+      "name": "Обновить активную карточку",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $json.chat_id }}",
+        "messageId": "={{ $json.message_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Одобрить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rag:a:'+$json.id+':'+$json.version }}"
+                    }
+                  },
+                  {
+                    "text": "Изменить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rag:e:'+$json.id+':'+$json.version }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Отклонить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rag:r:'+$json.id+':'+$json.version }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "position": [
+        1440,
+        440
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000016",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Обновить итоговую карточку",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $json.chat_id }}",
+        "messageId": "={{ $json.message_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        },
+        "inlineKeyboard": {
+          "rows": []
+        }
+      },
+      "position": [
+        1440,
+        650
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000017",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Подготовить сессию",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result;\nif(r?.outcome!=='started')return [];\nreturn [{json:{...r,text:'✏️ Редактирование ответа клиенту\\n\\nОтправьте исправленный текст, ответив на это сообщение. Telegram автоматически откроет поле ответа.\\n\\nСеанс действует 20 минут. После отправки текста появится предварительный просмотр.\\n\\nДля отмены ответьте «Отмена» или отправьте /cancel.'}}];"
+      },
+      "position": [
+        720,
+        820
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000101"
+    },
+    {
+      "name": "Открыть редактор",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "forceReply",
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "forceReply": {
+          "force_reply": true,
+          "selective": false
+        }
+      },
+      "position": [
+        960,
+        820
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000102"
+    },
+    {
+      "name": "Привязать сообщение редактора",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT leadflow_rag_review.bind_edit_prompt($1::bigint,$2::bigint,$3::uuid,$4::bigint) AS accepted",
+        "options": {
+          "queryReplacement": "={{ [$('Подготовить сессию').first().json.chat_id,$('Подготовить сессию').first().json.user_id,$('Подготовить сессию').first().json.session_id,String($json.message_id ?? $json.result?.message_id ?? '')] }}"
+        }
+      },
+      "position": [
+        1200,
+        820
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000103"
+    },
+    {
+      "name": "Проверить сессию",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "if($input.first().json.accepted!==true)throw Error('EDIT_PROMPT_NOT_BOUND');return $input.all();"
+      },
+      "position": [
+        1440,
+        820
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000104"
+    },
+    {
+      "name": "Подготовить предпросмотр",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst r=$input.first().json.result;\nif(r?.outcome!=='preview')return [];\nreturn [{json:{...r,text:'<b>Проверьте исправленный ответ клиенту:</b>\\n\\n'+esc(r.draft)+'\\n\\nСохранить исправления?'}}];"
+      },
+      "position": [
+        720,
+        1030
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000105"
+    },
+    {
+      "name": "Показать предпросмотр",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Сохранить и одобрить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rge:a:'+$json.session_id+':2' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Сохранить без одобрения",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rge:s:'+$json.session_id+':2' }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Отменить",
+                    "additionalFields": {
+                      "callback_data": "={{ 'rge:c:'+$json.session_id+':2' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "position": [
+        960,
+        1030
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000106"
+    },
+    {
+      "name": "Проверить ввод",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const e=$('Разобрать событие').first().json;const r=$input.first().json.result;\nif(e.action==='cancel_current'){\n if(r?.outcome==='cancelled')return [{json:{chat_id:e.chat,text:'Редактирование отменено. Исходный ответ не изменён.'}}];\n if(r?.outcome==='no_session')return [{json:{chat_id:e.chat,text:'Нет активной сессии редактирования.'}}];\n return [];\n}\nif(e.action!=='text'||r?.outcome!=='invalid_text')return [];\nreturn [{json:{chat_id:e.chat,text:'Введите текст от 1 до 3000 символов. Не добавляйте контакты, ключи или персональные данные.'}}];"
+      },
+      "position": [
+        720,
+        1220
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000107"
+    },
+    {
+      "name": "Сообщить об ошибке ввода",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "position": [
+        960,
+        1220
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000108"
+    },
+    {
+      "name": "Очистить отменённую сессию",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json.result;\nif(!r)return [];\nconst ids=r.outcome==='started'?(Array.isArray(r.recovery_ids)?r.recovery_ids:[]):['cancelled','expired','stale'].includes(r.outcome)?[r.preview_id,r.prompt_id,r.input_id]:[];\nreturn [...new Set(ids)].filter(id=>typeof id==='string'&&/^[1-9]\\d*$/.test(id)&&id!==r.main_id).map(id=>({json:{chat_id:r.chat_id,message_id:id}}));"
+      },
+      "position": [
+        720,
+        1430
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000109"
+    },
+    {
+      "name": "Очистить сохранённую сессию",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "if($('Сохранить решение').first().json.result?.outcome!=='saved')return [];\nconst r=$('Сохранить решение').first().json.result;\nif(!r||!['cancelled','expired','stale','saved'].includes(r.outcome))return [];\nreturn [...new Set((r.preview_id?[r.preview_id]:[r.prompt_id,r.input_id]))].filter(id=>typeof id==='string'&&/^[1-9]\\d*$/.test(id)&&id!==r.main_id).map(id=>({json:{chat_id:r.chat_id,message_id:id}}));"
+      },
+      "position": [
+        1680,
+        550
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000110"
+    },
+    {
+      "name": "Удалить временные сообщения",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "message",
+        "operation": "deleteMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "messageId": "={{ $json.message_id }}"
+      },
+      "position": [
+        1920,
+        850
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000111",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Привязать новый предпросмотр",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT leadflow_rag_review.bind_edit_preview($1::bigint,$2::bigint,$3::uuid,$4::bigint) AS accepted",
+        "options": {
+          "queryReplacement": "={{ [$('Подготовить предпросмотр').first().json.chat_id,$('Подготовить предпросмотр').first().json.user_id,$('Подготовить предпросмотр').first().json.session_id,String($json.message_id ?? $json.result?.message_id ?? '')] }}"
+        }
+      },
+      "position": [
+        1200,
+        1030
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000201"
+    },
+    {
+      "name": "Очистить ввод после предпросмотра",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "if($input.first().json.accepted!==true)throw Error('PREVIEW_NOT_BOUND');\nconst r=$('Подготовить предпросмотр').first().json;\nreturn [...new Set([r.prompt_id,r.input_id])].filter(id=>typeof id==='string'&&/^[1-9]\\d*$/.test(id)&&id!==r.main_id).map(id=>({json:{chat_id:r.chat_id,message_id:id}}));"
+      },
+      "position": [
+        1440,
+        1030
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000202"
+    },
+    {
+      "name": "Автоматическая отправка RAG",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        -240
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000301",
+      "webhookId": "8ee0301f-fd38-4398-89ad-000000000302",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "leadflow-rag-review-v4",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "name": "Проверить ID заявки",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -240
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000303",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first().json.body;\nif(b?.event==='crm-card-refresh')return [];\nif(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1||typeof b.run_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.run_id))return [];\nreturn [{json:{run_id:b.run_id.toLowerCase()}}];"
+      }
+    },
+    {
+      "name": "Проверить событие CRM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -520
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000401",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first().json.body;\nif(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==2||b.event!=='crm-card-refresh'||typeof b.run_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.run_id))return [];\nreturn [{json:{run_id:b.run_id.toLowerCase()}}];"
+      }
+    },
+    {
+      "name": "Захватить обновление CRM",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT leadflow_rag_review.claim_card_refresh($1::uuid) AS result",
+        "options": {
+          "queryReplacement": "={{ [$json.run_id] }}"
+        }
+      },
+      "position": [
+        240,
+        -520
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000402"
+    },
+    {
+      "name": "Проверить активное обновление",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Подготовить активную карточку').first().json;\nconst response=$input.first().json;\nconst msg=response.result??response;\nconst err=response.error;\nconst detail=typeof err==='string'?err:typeof err?.message==='string'?err.message:'';\nconst unchanged=/\\bmessage is not modified\\b/i.test(detail);\nconst ok=unchanged||(!err&&response.ok!==false&&String(msg?.message_id??'')===c.message_id&&String(msg?.chat?.id??'')===c.chat_id);\nif(!/^[0-9a-f-]{36}$/.test(c.refresh_token)||!Number.isSafeInteger(c.refresh_generation)||c.refresh_generation<1)throw Error('INVALID_REFRESH_CLAIM');\nreturn [{json:{id:c.id,token:c.refresh_token,generation:c.refresh_generation,ok}}];"
+      },
+      "position": [
+        1680,
+        380
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000403"
+    },
+    {
+      "name": "Проверить итоговое обновление",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Подготовить итоговую карточку').first().json;\nconst response=$input.first().json;\nconst msg=response.result??response;\nconst err=response.error;\nconst detail=typeof err==='string'?err:typeof err?.message==='string'?err.message:'';\nconst unchanged=/\\bmessage is not modified\\b/i.test(detail);\nconst ok=unchanged||(!err&&response.ok!==false&&String(msg?.message_id??'')===c.message_id&&String(msg?.chat?.id??'')===c.chat_id);\nif(!/^[0-9a-f-]{36}$/.test(c.refresh_token)||!Number.isSafeInteger(c.refresh_generation)||c.refresh_generation<1)throw Error('INVALID_REFRESH_CLAIM');\nreturn [{json:{id:c.id,token:c.refresh_token,generation:c.refresh_generation,ok}}];"
+      },
+      "position": [
+        1680,
+        700
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000404"
+    },
+    {
+      "name": "Подтвердить обновление карточки",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT leadflow_rag_review.finish_card_refresh($1::uuid,$2::uuid,$3::bigint,$4::boolean) AS accepted",
+        "options": {
+          "queryReplacement": "={{ [$json.id,$json.token,$json.generation,$json.ok] }}"
+        }
+      },
+      "position": [
+        1920,
+        520
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000405"
+    },
+    {
+      "name": "Проверить запись обновления",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "if($input.first().json.accepted!==true)throw Error('CARD_REFRESH_ACK_UNCERTAIN');return $input.all();"
+      },
+      "position": [
+        2160,
+        520
+      ],
+      "id": "8ee0301f-fd38-4398-89ad-000000000406"
+    }
+  ],
+  "connections": {
+    "Запуск отправки": {
+      "main": [
+        [
+          {
+            "node": "Захватить уведомление",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Захватить уведомление": {
+      "main": [
+        [
+          {
+            "node": "Сформировать карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сформировать карточку": {
+      "main": [
+        [
+          {
+            "node": "Отправить тестовую карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить тестовую карточку": {
+      "main": [
+        [
+          {
+            "node": "Подтвердить доставку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтвердить доставку": {
+      "main": [
+        [
+          {
+            "node": "Проверить подтверждение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "События отдельного бота": {
+      "main": [
+        [
+          {
+            "node": "Разобрать событие",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Разобрать событие": {
+      "main": [
+        [
+          {
+            "node": "Сохранить решение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранить решение": {
+      "main": [
+        [
+          {
+            "node": "Ответ на кнопку",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Разрешить обновление",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Подготовить сессию",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Подготовить предпросмотр",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Проверить ввод",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Очистить отменённую сессию",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Очистить сохранённую сессию",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ответ на кнопку": {
+      "main": [
+        [
+          {
+            "node": "Ответить на callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Разрешить обновление": {
+      "main": [
+        [
+          {
+            "node": "Прочитать актуальную карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Прочитать актуальную карточку": {
+      "main": [
+        [
+          {
+            "node": "Подготовить активную карточку",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Подготовить итоговую карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подготовить активную карточку": {
+      "main": [
+        [
+          {
+            "node": "Обновить активную карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подготовить итоговую карточку": {
+      "main": [
+        [
+          {
+            "node": "Обновить итоговую карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подготовить сессию": {
+      "main": [
+        [
+          {
+            "node": "Открыть редактор",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Открыть редактор": {
+      "main": [
+        [
+          {
+            "node": "Привязать сообщение редактора",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Привязать сообщение редактора": {
+      "main": [
+        [
+          {
+            "node": "Проверить сессию",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подготовить предпросмотр": {
+      "main": [
+        [
+          {
+            "node": "Показать предпросмотр",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить ввод": {
+      "main": [
+        [
+          {
+            "node": "Сообщить об ошибке ввода",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Очистить отменённую сессию": {
+      "main": [
+        [
+          {
+            "node": "Удалить временные сообщения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обновить активную карточку": {
+      "main": [
+        [
+          {
+            "node": "Проверить активное обновление",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обновить итоговую карточку": {
+      "main": [
+        [
+          {
+            "node": "Проверить итоговое обновление",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Очистить сохранённую сессию": {
+      "main": [
+        [
+          {
+            "node": "Удалить временные сообщения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Показать предпросмотр": {
+      "main": [
+        [
+          {
+            "node": "Привязать новый предпросмотр",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Привязать новый предпросмотр": {
+      "main": [
+        [
+          {
+            "node": "Очистить ввод после предпросмотра",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Очистить ввод после предпросмотра": {
+      "main": [
+        [
+          {
+            "node": "Удалить временные сообщения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Автоматическая отправка RAG": {
+      "main": [
+        [
+          {
+            "node": "Проверить ID заявки",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Проверить событие CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить ID заявки": {
+      "main": [
+        [
+          {
+            "node": "Захватить уведомление",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить событие CRM": {
+      "main": [
+        [
+          {
+            "node": "Захватить обновление CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Захватить обновление CRM": {
+      "main": [
+        [
+          {
+            "node": "Подготовить активную карточку",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Подготовить итоговую карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить активное обновление": {
+      "main": [
+        [
+          {
+            "node": "Подтвердить обновление карточки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить итоговое обновление": {
+      "main": [
+        [
+          {
+            "node": "Подтвердить обновление карточки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтвердить обновление карточки": {
+      "main": [
+        [
+          {
+            "node": "Проверить запись обновления",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 120
+  },
+  "pinData": {}
+}

@@ -1,4 +1,4 @@
-# AI LeadFlow
+# AI LeadFlow 2.0
 
 [![Verify](https://github.com/Janndie/ai-leadflow-portfolio/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Janndie/ai-leadflow-portfolio/actions/workflows/verify.yml)
 
@@ -9,6 +9,14 @@ No sign-up or API keys. The public demo uses synthetic fixtures and simulates pr
 [Русский](README.md) · [Demo walkthrough](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md)
 
 AI LeadFlow helps a sales team review incoming requests. It suggests a priority, summarizes the request and drafts a reply. A manager reviews the draft and records the decision.
+
+## Knowledge base and RAG
+
+The public demo includes ten synthetic documents, twelve fixed scenarios, source inspection and a manager approval flow. It simulates retrieval and model outputs locally. The private test environment used Gemini embeddings, PostgreSQL/pgvector hybrid retrieval, quote verification, Telegram review and Bitrix24 synchronization. Those integrations were tested with synthetic requests before repository consolidation. The consolidated connected environment has not been fully retested end to end.
+
+[Interactive RAG demo](https://ai-leadflow-portfolio.vercel.app/demo/knowledge) · [RAG architecture and evidence (Russian)](docs/RAG.md) · [Release validation](docs/RELEASE_VALIDATION.md)
+
+![Knowledge base demo](docs/screenshots/rag-demo-knowledge.png)
 
 ## Run the demo
 
@@ -40,3 +48,11 @@ A synthetic lead processed on the private test environment on December 5, 2026 r
 The connected staging configuration adds Supabase Auth, administrative MFA, separate database roles, durable integration receipts and a CRM synchronization queue. It requires an existing PostgreSQL baseline and separate test accounts. The connected intake accepts published synthetic fixtures.
 
 [Deployment](docs/DEPLOYMENT.md) · [Integrations](docs/INTEGRATIONS.md) · [API](docs/API.md) · [Security policy](SECURITY.md)
+
+## Release validation
+
+The release candidate adds preflight secret screening, RAG input filtering, a dedicated pgvector retrieval contract, inactive workflow checks and an offline browser smoke test. These are not a complete connected bootstrap or production certification. See the [actual verification status](docs/RELEASE_VALIDATION.md), [release checklist](RELEASE_CHECKLIST.md) and [publication guide](docs/PUBLICATION.md) (Russian). The reviewed snapshot passed all five private CI jobs, with 276 successful automated tests, Gitleaks, npm audit, offline n8n import and browser isolation checks. Public-branch CI and deployed-demo verification remain separate gates.
+
+## Portfolio and licensing
+
+Source code is provided for portfolio review. No separate open-source license is granted; third-party components remain subject to their own terms.

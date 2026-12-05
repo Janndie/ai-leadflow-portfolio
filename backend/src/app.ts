@@ -12,6 +12,13 @@ import { registerLeadConsent } from "./privacy-store.js";
 import { registerTelegramRoutes } from "./telegram-routes.js";
 import { dbErrorCode, pgText } from "./validation.js";
 
+import { registerKnowledgeReadRoutes } from "./rag-admin-routes.js";
+import { registerKnowledgeWriteRoutes } from "./rag-admin-write-routes.js";
+import { registerPlaygroundRoutes, type PlaygroundDependencies } from "./rag-playground.js";
+import { registerTestLeadRoutes, type TestLeadDependencies } from "./rag-test-lead.js";
+import { registerReviewRoutes, type ReviewStore } from "./rag-review.js";
+import { registerAnalyticsRoutes } from "./rag-analytics.js";
+
 type AppOptions = {
   pool: Pick<Pool, "connect" | "query">;
   requireAdmin: preHandlerAsyncHookHandler;
@@ -28,6 +35,11 @@ type AppOptions = {
   requireTelegramCard?: boolean;
   telegramApprovers?: string[];
   logger?: boolean;
+  knowledgeAdminEnabled?: boolean;
+  knowledgeIndexingEnabled?: boolean;
+  knowledgePlayground?: PlaygroundDependencies;
+  knowledgeTestLead?: TestLeadDependencies;
+  knowledgeReview?: ReviewStore;
 };
 
 const safeRunError = /^(?:N8N_HTTP_[1-5]\d{2}|N8N_(?:EMPTY_RESPONSE|RESPONSE_TOO_LARGE|INVALID_RESPONSE|RESPONSE_ID_MISMATCH)|LEAD_DATA_UNAVAILABLE|DISPATCH_FAILED)$/;
@@ -79,7 +91,7 @@ const leadSchema = z.strictObject({
 
 export async function buildApp({
   pool, requireAdmin, requireUser, adminUserIds = new Set(), requireVersionedLeadConsent = false, allowedOrigins = [], trustProxy = [], leadIntakeEnabled = false, syntheticIntakeOnly = true, enforceAdmissionLimits = true,
-  telegramToken, telegramEditToken, requireTelegramCard, telegramApprovers = [], logger = true,
+  telegramToken, telegramEditToken, requireTelegramCard, telegramApprovers = [], logger = true, knowledgeAdminEnabled = false, knowledgeIndexingEnabled = false, knowledgePlayground, knowledgeTestLead, knowledgeReview,
 }: AppOptions) {
   const app = Fastify({
     logger,
@@ -357,6 +369,14 @@ export async function buildApp({
 
   await app.register(async (admin) => {
     admin.addHook("preHandler", requireAdmin);
+    if (knowledgeAdminEnabled) {
+      registerKnowledgeReadRoutes(admin, pool);
+      registerKnowledgeWriteRoutes(admin, pool, knowledgeIndexingEnabled);
+      registerPlaygroundRoutes(admin, knowledgePlayground);
+      registerTestLeadRoutes(admin, knowledgeTestLead, knowledgeReview);
+      registerReviewRoutes(admin, knowledgeReview);
+      registerAnalyticsRoutes(admin,pool,Boolean(knowledgeReview));
+    }
     if (requireUser) registerAdminPrivacyRoutes(admin, pool, adminUserIds);
     const adminRateLimit = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } };
 

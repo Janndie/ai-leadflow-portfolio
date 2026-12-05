@@ -10,3 +10,16 @@ coverage/
 .DS_Store
 .vscode/
 .idea/
+*.pfx
+*.p12
+*.crt
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+*.sql.gz
+*.zip
+*.bak
+*.local
+playwright-report/
+test-results/

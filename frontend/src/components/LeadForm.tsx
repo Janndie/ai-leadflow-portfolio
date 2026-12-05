@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { CheckCircle2, CircleAlert, FlaskConical, LoaderCircle, Send } from 'lucide-react'
@@ -24,7 +24,14 @@ const fields = [
   { name: 'company', label: 'Компания', type: 'text', maxLength: 120, required: false },
 ] as const
 
-export function LeadForm({ labelledBy }: { labelledBy: string }) {
+const LocalRagLeadForm = import.meta.env.MODE === 'connected' ? lazy(() => import('./LocalRagLeadForm').then(module => ({ default: module.LocalRagLeadForm }))) : null
+
+export function LeadForm(props: { labelledBy: string }) {
+  const localRag = import.meta.env.MODE === 'connected' && import.meta.env.DEV && import.meta.env.VITE_RAG_WEBSITE_INTAKE === 'true' && ['127.0.0.1', 'localhost'].includes(window.location.hostname)
+  return localRag && LocalRagLeadForm ? <Suspense fallback={<p role="status">Загрузка формы…</p>}><LocalRagLeadForm {...props} /></Suspense> : <StandardLeadForm {...props} />
+}
+
+function StandardLeadForm({ labelledBy }: { labelledBy: string }) {
   const [scenario, setScenario] = useState<MockScenario>('success')
   const [receipt, setReceipt] = useState<LeadReceipt>()
   const pending = useRef(false)

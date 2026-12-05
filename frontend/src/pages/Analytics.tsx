@@ -1,6 +1,7 @@
 import { ScanEye, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDemo } from '../app/DemoLayout'
+import DemoRagMetrics from '../components/DemoRagMetrics'
 import { Breakdown, ChartValues, PriorityChart, ScoreChart } from '../components/Charts'
 import { PageHeading, Panel } from '../components/ui'
 import { categoryStats, getMetrics, priorityStats, scoreStats } from '../features/leads'
@@ -33,5 +34,6 @@ export default function Analytics() {
         </li>)}</ul>
       </Panel>
     </div>
+    <DemoRagMetrics />
   </>
 }

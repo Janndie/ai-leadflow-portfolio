@@ -1,0 +1,22 @@
+.rag-demo-stack { display:grid; gap:1rem; margin-block:1rem; }
+.rag-demo-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; margin-block:.6rem 1rem; }
+.rag-demo-kpis > div { display:grid; gap:.3rem; padding:.85rem 1rem; background:var(--canvas); border:1px solid var(--line); border-radius:var(--radius); min-width:0; }
+.rag-demo-kpis strong { font-size:clamp(1.25rem,2vw,1.8rem); line-height:1.15; font-weight:800; }
+.rag-demo-kpis span,.rag-demo-note { color:var(--muted); font-size:.84rem; line-height:1.45; }
+.rag-demo-table-wrap { overflow-x:auto; }
+.rag-demo-table { width:100%; border-collapse:collapse; text-align:left; font-size:.88rem; font-variant-numeric:tabular-nums; }
+.rag-demo-table th,.rag-demo-table td { padding:.75rem .45rem; border-bottom:1px solid var(--line); white-space:nowrap; }
+.rag-demo-table thead th { color:var(--muted); font-weight:600; }
+.rag-demo-table tbody th { font-weight:650; }
+.rag-demo-note { margin-top:.75rem; }
+.rag-demo-list { display:grid; gap:.45rem; max-height:24rem; overflow-y:auto; padding-right:.3rem; }
+.rag-demo-list details { padding:.65rem .8rem; border:1px solid var(--line); border-radius:var(--radius); background:var(--canvas); }
+.rag-demo-list summary { cursor:pointer; display:flex; align-items:center; gap:.65rem; }
+.rag-demo-list summary > span { flex:1; min-width:0; }
+.rag-demo-list summary small { display:block; color:var(--muted); font-size:.78rem; }
+.rag-demo-list details p { margin:.6rem 0 0; color:var(--muted); font-size:.86rem; }
+.rag-demo-search { display:flex; gap:.5rem; align-items:center; margin-bottom:.75rem; }
+.rag-demo-search input { width:100%; padding:.6rem .75rem; color:inherit; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
+.rag-demo-flow { display:flex; flex-wrap:wrap; gap:.5rem; margin:0 0 1rem; color:var(--muted); font-size:.85rem; }
+.rag-demo-flow span { border:1px solid var(--line); padding:.4rem .65rem; border-radius:var(--radius); background:var(--surface); }
+@media (max-width:680px) { .rag-demo-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }

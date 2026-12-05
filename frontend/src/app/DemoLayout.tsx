@@ -1,5 +1,5 @@
 import { createContext, use, useState } from 'react'
-import { Activity, BarChart3, FlaskConical, GalleryVerticalEnd, Inbox, LayoutDashboard, Moon, Plug, Settings, Sun } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, FlaskConical, GalleryVerticalEnd, Inbox, LayoutDashboard, Moon, Plug, Settings, Sun } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { WorkspaceShell } from '../components/WorkspaceShell'
 import { CookieSettingsButton } from '../privacy/CookieConsent'
@@ -11,6 +11,7 @@ const nav = [
   { to: '/demo', end: true, label: 'Обзор', icon: LayoutDashboard },
   { to: '/demo/leads', label: 'Заявки', icon: Inbox },
   { to: '/demo/analytics', label: 'AI-аналитика', icon: BarChart3 },
+  { to: '/demo/knowledge', label: 'База знаний и RAG', icon: BookOpen },
   { to: '/demo/automation', label: 'Автоматизация', icon: Activity },
   { to: '/demo/integrations', label: 'Интеграции', icon: Plug },
   { to: '/demo/settings', label: 'Настройки', icon: Settings },

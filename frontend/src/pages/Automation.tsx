@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Check, CheckCheck, CircleAlert, ClipboardCheck, Database, Files, Inbox, Play, RotateCcw, Send, Sparkles, Workflow } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { BookOpen, Check, CheckCheck, CircleAlert, ClipboardCheck, Database, Files, Inbox, Play, RotateCcw, Send, Sparkles, Workflow } from 'lucide-react'
 import { PageHeading, Panel } from '../components/ui'
 
 const pipeline = [
@@ -7,9 +8,11 @@ const pipeline = [
   { title: 'Валидация', detail: 'Сценарий проверяет обязательные поля и формат email.', icon: ClipboardCheck },
   { title: 'Проверка дубликатов', detail: 'Рабочий поток ищет совпадения с ранее полученными заявками.', icon: Files },
   { title: 'AI-анализ Gemini', detail: 'Пример классификации обращения и расчёта оценки.', icon: Sparkles },
-  { title: 'Сохранение результата', detail: 'Симуляция записи результата и истории обработки.', icon: Database },
-  { title: 'Передача в CRM', detail: 'Симуляция передачи квалифицированной заявки в Битрикс24.', icon: Workflow },
-  { title: 'Telegram-уведомление', detail: 'Пример уведомления о новой заявке для команды.', icon: Send },
+  { title: 'Гибридный поиск RAG', detail: 'Имитация векторного и полнотекстового поиска по базе знаний.', icon: BookOpen },
+  { title: 'Проверка источников', detail: 'Черновик опирается на подтверждённые фрагменты; при отсутствии сведений запрашивается уточнение.', icon: ClipboardCheck },
+  { title: 'Сохранение результата', detail: 'Симуляция сохранения анализа, источников и телеметрии.', icon: Database },
+  { title: 'Telegram-согласование', detail: 'Симулируется решение менеджера. Реального сообщения нет.', icon: Send },
+  { title: 'Синхронизация CRM', detail: 'Имитация создания или обновления тестовой сделки с решением менеджера.', icon: Workflow },
   { title: 'Завершение обработки', detail: 'Конвейер фиксирует итоговый статус обращения.', icon: CheckCheck },
 ]
 
@@ -38,7 +41,7 @@ export default function Automation() {
   return <>
     <PageHeading title="Автоматизация" description="Запустите симуляцию обработки заявки на синтетических данных." />
     <div className="automation-layout">
-      <Panel title="Конвейер обработки" description="Будущий рабочий процесс в n8n">
+      <Panel title="Конвейер обработки" description="Сценарий RAG, согласования и синхронизации">
         <ol className="workflow">{pipeline.map(({ title, detail, icon: Icon }, index) => {
           const done = state.kind === 'done' || (state.kind === 'failed' && index < 1) || (state.kind === 'running' && index < state.index)
           const active = state.kind === 'running' && index === state.index
@@ -63,6 +66,7 @@ export default function Automation() {
             {state.kind !== 'idle' && <button type="button" className="button button-outline" onClick={() => setState({ kind: 'idle' })}><RotateCcw size={16} aria-hidden="true" />Сбросить</button>}
           </div>
           <div className={`simulation-feedback simulation-${state.kind}`} role="status">{runStatus}</div>
+          <p>Для самостоятельной правки и согласования ответа откройте <Link to="/demo/knowledge">База знаний и RAG</Link>.</p>
         </div>
       </Panel>
     </div>
