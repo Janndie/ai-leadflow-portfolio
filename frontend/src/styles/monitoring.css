@@ -1,0 +1,46 @@
+.admin-monitoring { display: grid; gap: 1.15rem; min-width: 0; overflow-wrap: anywhere; }
+.monitoring-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .85rem 1.5rem; margin-bottom: 0; }
+.monitoring-refresh { display: grid; justify-items: start; gap: .35rem; }
+.monitoring-refresh > p { margin: 0; color: var(--muted); font-size: .78rem; }
+.monitoring-refresh time, .monitoring-attempt { font-variant-numeric: tabular-nums; }
+.monitoring-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.1rem), 1fr)); gap: .65rem; }
+.monitoring-metric { display: flex; flex-direction: column-reverse; gap: .2rem; padding: .9rem .8rem; }
+.monitoring-metric dt { color: var(--muted); font-size: .78rem; line-height: 1.3; }
+.monitoring-metric dd { font-size: 1.85rem; font-weight: 850; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.monitoring-metric[data-metric="succeeded"] dd { color: var(--success); }
+.monitoring-metric[data-metric="staleRunning"][data-positive="true"] dd { color: var(--warning); }
+.monitoring-metric[data-metric="withErrors"][data-positive="true"] dd { color: var(--error); }
+
+.monitoring-distribution { display: grid; gap: .65rem; max-width: 760px; margin-top: 1rem; }
+.monitoring-distribution li { display: grid; grid-template-columns: minmax(5rem, 7.2rem) minmax(0, 1fr) minmax(2ch, auto); align-items: center; gap: .75rem; font-size: .85rem; }
+.monitoring-distribution strong { text-align: end; font-variant-numeric: tabular-nums; }
+.monitoring-track { height: 9px; border-radius: 6px; overflow: hidden; background: var(--canvas); }
+.monitoring-track > span { display: block; max-width: 100%; height: 100%; border-radius: inherit; background: var(--muted); }
+.monitoring-track > [data-status="running"] { background: var(--accent); }
+.monitoring-track > [data-status="succeeded"] { background: var(--success); }
+.monitoring-track > [data-status="failed"] { background: var(--error); }
+.monitoring-track > [data-status="cancelled"] { background: var(--warning); }
+.monitoring-empty-chart { margin-top: .65rem; font-size: .88rem; }
+
+.monitoring-client-col { width: 21%; }
+.monitoring-status-col { width: 16%; }
+.monitoring-attempt-col { width: 16%; }
+.monitoring-dates-col { width: 25%; }
+.monitoring-state { display: inline-block; padding: .24rem .4rem; border-radius: 6px; background: var(--canvas); color: var(--muted); font-size: .75rem; font-weight: 800; line-height: 1.25; }
+.monitoring-state[data-status="running"] { background: var(--tint); color: var(--accent-strong); }
+.monitoring-state[data-status="succeeded"] { background: var(--success-bg); color: var(--success); }
+.monitoring-state[data-status="failed"] { background: var(--error-bg); color: var(--error); }
+.monitoring-state[data-status="stale"], .monitoring-state[data-status="retrying"] { background: var(--warning-bg); color: var(--warning); }
+.monitoring-table tbody tr[data-stale="true"] { background: color-mix(in srgb, var(--warning-bg) 52%, var(--surface)); }
+.monitoring-run-times, .monitoring-run-error { display: grid; gap: .25rem; }
+.monitoring-run-times > div { display: flex; flex-wrap: wrap; gap: 0 .45rem; }
+.monitoring-run-times dt, .monitoring-next-attempt { color: var(--muted); font-size: .77rem; }
+.monitoring-next-attempt { display: block; margin-top: .2rem; }
+.monitoring-next-attempt time { display: block; }
+.monitoring-run-error > .monitoring-state { justify-self: start; }
+.monitoring-run-error code { font-size: .75rem; color: var(--error); }
+@media (max-width: 680px) {
+  .monitoring-table td[data-label="Ошибки"] { grid-column: 1 / -1; }
+  .monitoring-table .admin-client a { min-height: 32px; align-items: center; }
+  .monitoring-distribution li { grid-template-columns: 5.2rem minmax(0, 1fr) minmax(2ch, auto); gap: .5rem; }
+}
